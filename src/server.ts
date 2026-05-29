@@ -81,11 +81,17 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const existing = Array.from(room.players.values()).find(
+    const alreadyInRoom = room.players.get(socket.id);
+    if (alreadyInRoom) {
+      socket.emit("roomJoined", getRoomInfo(room));
+      return;
+    }
+
+    const usernameTaken = Array.from(room.players.values()).find(
       (p) => p.username.toLowerCase() === username.toLowerCase()
     );
 
-    if (existing) {
+    if (usernameTaken) {
       socket.emit("error", `El nombre "${username}" ya está en uso en esta sala`);
       return;
     }
