@@ -10,8 +10,10 @@ interface Player {
 
 interface Room {
   id: string;
+  name: string;
   players: Map<string, Player>;
   hostId: string;
+  password: string | undefined;
 }
 
 const rooms = new Map<string, Room>();
@@ -34,8 +36,10 @@ function generateRoomCode(): string {
 function getRoomInfo(room: Room) {
   return {
     id: room.id,
+    name: room.name,
     players: Array.from(room.players.values()),
     hostId: room.hostId,
+    hasPassword: !!room.password,
   };
 }
 
@@ -54,14 +58,16 @@ const io = new Server(server, {
 io.on("connection", (socket) => {
   console.log("user connected:", socket.id);
 
-  socket.on("createRoom", (username: string) => {
+  socket.on("createRoom", (username: string, roomName?: string, password?: string) => {
     const roomId = generateRoomCode();
     const player: Player = { id: socket.id, username };
 
     const room: Room = {
       id: roomId,
+      name: roomName || `Sala de ${username}`,
       players: new Map([[socket.id, player]]),
       hostId: socket.id,
+      password: password || undefined,
     };
 
     rooms.set(roomId, room);
@@ -73,11 +79,21 @@ io.on("connection", (socket) => {
     socket.emit("roomCreated", getRoomInfo(room));
   });
 
-  socket.on("joinRoom", (roomId: string, username: string) => {
+  socket.on("joinRoom", (roomId: string, username: string, password?: string) => {
     const room = rooms.get(roomId);
 
     if (!room) {
       socket.emit("error", `Sala "${roomId}" no encontrada`);
+      return;
+    }
+
+    if (room.password && !password) {
+      socket.emit("error", "Esta sala requiere contraseña");
+      return;
+    }
+
+    if (room.password && room.password !== password) {
+      socket.emit("error", "Contraseña incorrecta");
       return;
     }
 
