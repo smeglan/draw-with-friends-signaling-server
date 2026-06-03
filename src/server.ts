@@ -146,17 +146,41 @@ io.on("connection", (socket) => {
     });
   });
 
+  socket.on("leaveRoom", () => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return;
+
+    socket.leave(roomId);
+    handleDisconnectCleanup(socket, roomId);
+  });
+
+  socket.on("getRoomStatus", () => {
+    const roomId = socketToRoom.get(socket.id);
+    if (!roomId) return;
+
+    const room = rooms.get(roomId);
+    if (!room) return;
+
+    socket.emit("roomStatus", getRoomInfo(room));
+  });
+
   socket.on("disconnect", () => {
     console.log("user disconnected:", socket.id);
 
     const roomId = socketToRoom.get(socket.id);
     if (!roomId) return;
 
+    handleDisconnectCleanup(socket, roomId);
+  });
+
+  function handleDisconnectCleanup(socket: { id: string }, roomId: string) {
     const room = rooms.get(roomId);
     if (!room) {
       socketToRoom.delete(socket.id);
       return;
     }
+
+    const wasHost = room.hostId === socket.id;
 
     room.players.delete(socket.id);
     socketToRoom.delete(socket.id);
@@ -164,10 +188,20 @@ io.on("connection", (socket) => {
     if (room.players.size === 0) {
       rooms.delete(roomId);
       console.log(`room ${roomId} deleted (empty)`);
-    } else {
-      io.to(roomId).emit("playerLeft", socket.id);
+      return;
     }
-  });
+
+    io.to(roomId).emit("playerLeft", socket.id);
+
+    if (wasHost) {
+      const newHostId = room.players.keys().next().value;
+      if (newHostId) {
+        room.hostId = newHostId;
+        io.to(roomId).emit("hostChanged", newHostId);
+        console.log(`room ${roomId}: host migrated to ${newHostId}`);
+      }
+    }
+  }
 });
 
 app.get("/", (_, res) => {
